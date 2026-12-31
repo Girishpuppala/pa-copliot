@@ -1,0 +1,171 @@
+# ILLUSTRATIVE RULES, written for this demo. They are NOT any insurer's real policy and
+# must never be used for real care or coverage decisions.
+#
+# Clinical codes are ones that appear in the Synthea data (SNOMED CT, LOINC, RxNorm).
+# Order fields used only in the request to the insurer:
+#   icd10          billing diagnosis (Synthea charts use SNOMED CT)
+#   service_type   X12 service type: 2 surgical, 4 diagnostic imaging, 12 equipment purchase
+#   place          place of service: 12 home, 22 hospital outpatient
+# Criterion fields:
+#   kind           condition | medication | procedure | observation | visit | manual
+#   codes          match any of these codes
+#   text           or match any of these words in the display name
+#   status         required record status
+#   within_days    record must be this recent, counted back from the order date
+#   min_count      how many matching records are needed (default 1)
+#   min / max      bounds on the newest matching observation's value
+#   for_diagnosis  true = ignore records whose stated reason is a different condition
+#   any_of         met when any nested criterion is met
+#   notes_days     if structured data has no answer, search notes this recent for one
+# `manual` marks something structured data cannot prove; it always comes back "missing"
+# until the agent finds it in a note or a person supplies it.
+
+orders:
+  mri-lumbar:
+    name: MRI lumbar spine without contrast
+    code: "72148"
+    system: CPT
+    requires_pa: true
+    channel: fhir-pas
+    diagnosis_codes: ["278860009"]
+    icd10: "M54.50"
+    service_type: "4"
+    place: "22"
+    criteria:
+      - id: diagnosis
+        question: Does the patient have active chronic low back pain?
+        kind: condition
+        codes: ["278860009"]
+        status: [active]
+      - id: conservative_care
+        question: Was conservative treatment tried in the last 12 months?
+        notes_days: 365
+        any_of:
+          - &physical_therapy
+            id: physical_therapy
+            question: At least 2 physical therapy sessions
+            kind: procedure
+            codes: ["91251008"]
+            within_days: 365
+            min_count: 2
+            for_diagnosis: true
+          - &nsaid
+            id: nsaid
+            question: At least 1 NSAID prescription
+            kind: medication
+            text: [ibuprofen, naproxen]
+            within_days: 365
+            for_diagnosis: true
+
+  knee-replacement:
+    name: Total knee arthroplasty
+    code: "27447"
+    system: CPT
+    requires_pa: true
+    channel: fhir-pas
+    diagnosis_codes: ["239873007"]
+    icd10: "M17.9"
+    service_type: "2"
+    place: "22"
+    criteria:
+      - id: diagnosis
+        question: Does the patient have active osteoarthritis of the knee?
+        kind: condition
+        codes: ["239873007"]
+        status: [active]
+      - id: conservative_care
+        question: Was conservative treatment tried in the last 12 months?
+        notes_days: 365
+        any_of: [*physical_therapy, *nsaid]
+      - id: bmi
+        question: Is the most recent BMI (last 12 months) 40 or lower?
+        kind: observation
+        codes: ["39156-5"]
+        within_days: 365
+        max: 40
+        notes_days: 365
+
+  cpap:
+    name: CPAP device
+    code: "E0601"
+    system: HCPCS
+    requires_pa: true
+    channel: fhir-pas
+    diagnosis_codes: ["78275009"]
+    icd10: "G47.33"
+    service_type: "12"
+    place: "12"
+    criteria:
+      - id: diagnosis
+        question: Does the patient have active obstructive sleep apnea?
+        kind: condition
+        codes: ["78275009"]
+        status: [active]
+      - id: sleep_study
+        question: Is a sleep apnea assessment on file?
+        kind: procedure
+        codes: ["103750000"]
+      - id: ahi
+        question: Was the apnea-hypopnea index (AHI) on the sleep study 15 or higher?
+        kind: manual
+        min: 15
+        notes_days: 365
+
+  glucose-monitor:
+    name: Continuous glucose monitor
+    code: "E2103"
+    system: HCPCS
+    requires_pa: true
+    channel: fhir-pas
+    diagnosis_codes: ["44054006"]
+    icd10: "E11.9"
+    service_type: "12"
+    place: "12"
+    criteria:
+      - id: diagnosis
+        question: Does the patient have active type 2 diabetes?
+        kind: condition
+        codes: ["44054006"]
+        status: [active]
+      - id: insulin
+        question: Is the patient currently on insulin?
+        kind: medication
+        text: [insulin]
+        status: [active]
+      - id: recent_visit
+        question: Was the patient seen in the last 6 months?
+        kind: visit
+        within_days: 183
+
+  evolocumab:
+    name: Evolocumab (PCSK9 inhibitor)
+    code: "1665684"
+    system: RxNorm
+    requires_pa: true
+    # CMS-0057-F leaves drugs out, so this order must not go through the FHIR PAS route.
+    channel: pharmacy
+    diagnosis_codes: ["414545008", "55822004"]
+    criteria:
+      - id: diagnosis
+        question: Does the patient have active ischemic heart disease or hyperlipidemia?
+        kind: condition
+        codes: ["414545008", "55822004"]
+        status: [active]
+      - id: statin
+        question: Is the patient currently on a statin?
+        kind: medication
+        text: [simvastatin, atorvastatin, rosuvastatin, pravastatin]
+        status: [active]
+      - id: ldl
+        question: Is the most recent LDL (last 6 months) still 70 mg/dL or higher?
+        kind: observation
+        codes: ["18262-6"]
+        within_days: 183
+        min: 70
+        notes_days: 183
+
+  chest-xray:
+    name: Chest X-ray, 2 views
+    code: "71046"
+    system: CPT
+    requires_pa: false

@@ -1,0 +1,14 @@
+services:
+  # Stands in for the hospital's EHR.
+  hapi:
+    image: hapiproject/hapi:v7.4.0
+    ports: ["127.0.0.1:8080:8080"]
+    environment:
+      hapi.fhir.fhir_version: R4
+      # Charts are loaded without practitioners or billing, so some references dangle.
+      hapi.fhir.enforce_referential_integrity_on_write: "false"
+
+  # Stands in for the insurer: Da Vinci prior-auth reference implementation.
+  payer:
+    image: hlseven/davinci-prior-auth:latest
+    ports: ["127.0.0.1:9015:9015"]
